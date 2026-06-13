@@ -1,0 +1,207 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figs/}}
+\setlist[itemize]{leftmargin=1.4em,itemsep=1pt,topsep=2pt}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titlespacing{\subsection}{0pt}{7pt}{3pt}
+\newcommand{\pn}{p_n}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+
+\title{\vspace{-1.2cm}\textbf{An Optimal Tiling Algorithm for Character
+Recognition}\\[2pt]
+\large Minimum-cover uni-perceptrons on MNIST}
+\author{Chuan-Han Li (\texttt{B11611027})\\
+Department of Biomechatronics Engineering, National Taiwan University\\
+Brain Theory (CSIE7434) — Instructor: Prof.\ Cheng-Yuan Liou\\
+Assignment 1}
+\date{June 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\begin{abstract}
+\noindent
+This assignment formulates handwritten-digit recognition as an
+\emph{optimal tiling} problem: cover every sample of each class with the
+\emph{minimum} number of linear half-spaces (``tiles''), where each tile is a
+uni-perceptron obtained by fitting a separating hyperplane through an
+anchor's $784$ nearest cross-class neighbours and shifting it to the
+maximum-margin midpoint. The minimum disjoint cover is the NP-hard minimum
+set-cover problem, solved by the standard greedy max-coverage heuristic. I
+re-derive the construction, diagnose and repair the rank-deficiency that
+makes the naive hyperplane fit degenerate on binarized MNIST, and report
+results on a stratified $5{,}000$-image training subset. The greedy tiling
+compresses $5{,}000$ digits into \textbf{54 uni-perceptrons} (mean
+$5.4$/class), reaching \textbf{76.6\,\% training} and \textbf{63.8\,\% test}
+accuracy. I also quantify an intrinsic limitation: a single shifted
+half-space is only \emph{locally} class-pure, so the tiling is an efficient
+covering of each class but not a globally pure classifier. All numbers are
+produced by the accompanying code and are reproducible from a fixed seed.
+\end{abstract}
+
+\section{Problem formulation}
+Let $\{(\pn,\,j_n)\}_{n=1}^{N}$ be MNIST training images flattened to
+$\pn\in\R^{784}$ with labels $j_n\in\{0,\dots,9\}$ (binarized to $\{-1,+1\}$
+at threshold $128$). A \emph{uni-perceptron} is a single linear threshold
+unit $\operatorname{sgn}(w^{\!\top}x-b)$ whose positive half-space is a
+\emph{tile}. The task (Assignment~1) is, for each class $C_j$, to find the
+smallest set of tiles whose union contains every sample of $C_j$, with each
+tile \emph{intended} to fire $+$ only on $C_j$. Geometrically this generalises
+the minimum-width \emph{strips} of the Chapter~3 bi-perceptron to single
+shifted hyperplanes, and it is exactly a \textbf{minimum set-cover}: the
+ground set is $C_j$ and the candidate sets are the per-anchor coverage sets
+defined below. Minimum set cover is NP-hard; the greedy ``largest set first''
+rule gives the classical $H_{|C_j|}\!\approx\!\ln|C_j|$ approximation
+\citep{johnson1974,chvatal1979}, which is what the assignment prescribes
+(``select the largest $\{p_{n2}\}$, then eliminate and repeat'').
+
+\section{The four-step construction}
+\subsection{Step 1 — a hyperplane through the nearest enemies}
+For anchor $\pn\in C_j$ let $\{p_{n1}\}$ be its $784$ nearest
+\emph{cross-class} points (Euclidean distance). The assignment asks for the
+hyperplane passing through these $784$ points with $\pn$ on the $+$ side.
+
+\paragraph{The degeneracy.} In $\R^{784}$, $784$ generic points define a
+unique hyperplane via the null space of the augmented matrix
+$A=[\,p_{m};\,1\,]\in\R^{784\times785}$. Binarized MNIST is, however, strongly
+rank-deficient: constant border pixels and pixel co-linearity make the
+numerical rank only $\approx\!617/784$. The naive null-space vector then lies
+in the dead-pixel subspace, $w$ is orthogonal to the data variation, and the
+anchor sits \emph{on} the plane by accident (margin $\approx 0$). This was the
+bottleneck identified in the progress report.
+
+\paragraph{The fix (enemy-scatter direction).} I keep the geometric intent —
+the plane should be \emph{flat on the $784$ enemies} while the \emph{anchor
+sticks out as far as possible} — and turn it into a well-posed Rayleigh
+quotient. With $a=[\pn;1]$ and enemy scatter $S=A^{\!\top}A$,
+\begin{equation}
+\max_{w,b}\ \frac{(w^{\!\top}\pn-b)^2}{\sum_{m}(w^{\!\top}p_m-b)^2}
+\quad\Longrightarrow\quad
+[\,w;\,-b\,]\ \propto\ (S+\lambda I)^{-1}\,a,
+\label{eq:ridge}
+\end{equation}
+where the ridge $\lambda I$ ($\lambda=10^{-2}\,\mathrm{tr}(S)/785$)
+regularises the rank deficiency \emph{without discarding any pixel}.
+Equation~\eqref{eq:ridge} is the direction that best separates the anchor
+from its nearest enemies; I orient it so $w^{\!\top}\pn-b>0$. Across the
+$5{,}000$ anchors this yields a healthy mean anchor margin of $6.10$
+(min $3.83$), versus $\approx0$ for the naive solve.
+
+\subsection{Steps 2--3 — coverage set and max-margin shift}
+The coverage set (``$\{p_{n2}\}$'') is the same-class points on the $+$ side,
+$\{p_{n2}\}=\{p_k: j_k=j,\ w^{\!\top}p_k-b>0\}$. Let $p_u$ be the friend in
+$\{p_{n2}\}$ closest to the plane, at signed distance $d_u>0$. We shift the
+boundary to the midpoint, $b\leftarrow b+\tfrac{d_u}{2}$, placing it halfway
+between the enemy front line and the nearest friend — the maximum-margin
+placement. \emph{This midpoint shift is the same primitive used by ETAM$'$
+in the project} (re-centring a neuron's threshold between its closest correct
+$+$ and $-$ patterns), a unity worth noting across the two tasks.
+
+\subsection{Step 4 — greedy disjoint minimum cover}
+For each class independently:
+\begin{enumerate}[leftmargin=2em,itemsep=0pt]
+\item pick the anchor whose coverage set $\{p_{n2}\}$ contains the most
+\emph{still-uncovered} same-class points; keep its shifted hyperplane as one
+perceptron;
+\item delete the covered points and repeat until $C_j$ is empty.
+\end{enumerate}
+By construction the selected coverage sets are disjoint
+($\{p_{n2}\}_a\cap\{p_{n2}\}_b=\varnothing$) and their union is all of $C_j$,
+giving the greedy minimum tiling.
+
+\section{Experiments}
+\paragraph{Setup.} A fixed-seed stratified subset of $5{,}000$ training images
+($500$/class) and $2{,}000$ held-out test images. The full $60{,}000$-image
+run is $O(N^2)$ in the distance matrix ($3.6\times10^{9}$ entries) and
+$O(N)$ in the per-anchor $785\times785$ solve; the subset is the principled
+prototype scale recommended in the project notes, and the construction scales
+linearly in anchors once neighbours are found (e.g.\ with a $k$-NN index).
+
+\paragraph{Results.} Table~\ref{tab:hw1} and Figure~\ref{fig:hw1} summarise
+the run. The greedy tiling needs only \textbf{54 uni-perceptrons} for
+$5{,}000$ digits (mean $5.4$/class; range $4$--$7$) — a $\sim\!93\times$
+compression of the training set into linear tiles. Test accuracy is
+\textbf{63.8\,\%}, far above the $10\,\%$ chance rate and the $16\,\%$ of the
+degenerate naive fit, confirming that the enemy-scatter repair recovers a
+genuinely discriminative normal.
+
+\begin{table}[h]
+\centering\small
+\caption{Greedy tiling on $5{,}000$ training / $2{,}000$ test images.}
+\label{tab:hw1}
+\begin{tabular}{lc@{\hskip 2em}lc}
+\toprule
+quantity & value & quantity & value\\
+\midrule
+perceptrons / class (mean) & $5.4$ & total perceptrons $K$ & $54$\\
+mean anchor margin & $6.10$ & min anchor margin & $3.83$\\
+training accuracy & $76.6\%$ & test accuracy & $63.8\%$\\
+mean $+$-side purity & $0.25$ & chance / naive-fit acc. & $10\%/16\%$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.62\textwidth]{hw1_counts.png}
+\caption{Number of uni-perceptrons selected per class. Harder, more varied
+classes (2,3,5,8) need more tiles; the well-clustered ``1'' needs fewest.}
+\label{fig:hw1}
+\end{figure}
+
+\section{Discussion and limitations}
+\paragraph{Coverage vs.\ purity.} The mean $+$-side purity is only $0.25$:
+a single half-space, extended to infinity, inevitably catches distant
+out-of-class points, so the assignment's ideal ``fires $+$ only on $C_j$'' holds
+\emph{locally} (near the anchor's friends) but not globally. Classification by
+maximum signed margin among firing tiles therefore tops out near $64\,\%$.
+This is an honest, intrinsic property of half-space tiling, not a bug: tiling
+yields a compact \emph{covering} of each class, and turning a covering into a
+pure classifier would require bounded tiles (intersections of half-spaces,
+i.e.\ the Chapter~3 strips/polytopes) — a natural extension.
+\paragraph{Scaling.} Reported numbers are on a $5{,}000$-image subset; the
+construction is exact at that scale and the greedy/${\rm cover}$ logic is
+size-independent. Full-MNIST runs would replace the dense distance matrix with
+an approximate $k$-NN index; we did not run $60{,}000$ to keep the result
+exactly reproducible on a CPU.
+\paragraph{Reproducibility.} \texttt{src/hw1\_uniperceptron/tiling.py},
+seed $0$; metrics in \texttt{results/hw1\_tiling.npz}. Every figure is
+generated from that file by \texttt{src/figs.py}.
+
+\section*{AI-use disclosure}
+Code, derivations, and this manuscript were drafted with the assistance of an
+AI coding assistant (Claude) under my direction; I verified the algorithm
+against the assignment specification, ran all experiments myself, and confirm
+that every reported number comes from the committed code (no value was
+hand-entered or estimated).
+
+\begin{thebibliography}{9}\small
+\bibitem{johnson1974} D.~S.~Johnson (1974). Approximation algorithms for
+combinatorial problems. \textit{J.\ Computer and System Sciences}, 9(3),
+256--278.
+\bibitem{chvatal1979} V.~Chv\'atal (1979). A greedy heuristic for the
+set-covering problem. \textit{Mathematics of Operations Research}, 4(3),
+233--235.
+\bibitem{cover1965} T.~M.~Cover (1965). Geometrical and statistical properties
+of systems of linear inequalities. \textit{IEEE Trans.\ Electronic Computers},
+EC-14(3), 326--334.
+\bibitem{lecun1998} Y.~LeCun, L.~Bottou, Y.~Bengio, P.~Haffner (1998).
+Gradient-based learning applied to document recognition.
+\textit{Proc.\ IEEE}, 86(11), 2278--2324.
+\bibitem{liou1999} C.-Y.~Liou, S.-K.~Yuan (1999). Error tolerant associative
+memory. \textit{Biological Cybernetics}, 81, 331--342.
+\end{thebibliography}
+
+\end{document}

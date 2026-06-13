@@ -1,0 +1,266 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=2.2cm]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{enumitem}
+\usepackage{xcolor}
+\usepackage{titlesec}
+\usepackage[numbers,sort&compress]{natbib}
+\usepackage[hidelinks]{hyperref}
+\usepackage{caption}
+\usepackage{subcaption}
+\captionsetup{font=small,labelfont=bf}
+\graphicspath{{../results/figs/}}
+\setlist[itemize]{leftmargin=1.4em,itemsep=1pt,topsep=2pt}
+\titlespacing{\section}{0pt}{10pt}{4pt}
+\titlespacing{\subsection}{0pt}{7pt}{3pt}
+\newcommand{\sgn}{\operatorname{sgn}}
+\newcommand{\norm}[1]{\lVert#1\rVert}
+\newcommand{\R}{\mathbb{R}}
+
+\title{\vspace{-1.2cm}\textbf{ETAM$'$ for Characters}\\[2pt]
+\large A local-window error-tolerant associative memory for handwritten-digit
+recall and recognition}
+\author{Chuan-Han Li (\texttt{B11611027})\\
+Department of Biomechatronics Engineering, National Taiwan University\\
+Brain Theory (CSIE7434) — Instructor: Prof.\ Cheng-Yuan Liou\\
+Course Project}
+\date{June 2026}
+
+\begin{document}
+\maketitle
+\vspace{-0.6cm}
+
+\begin{abstract}\noindent
+This project implements ETAM$'$ — the Error-Tolerant Associative Memory of
+\citet{liou1999} — and applies it to MNIST characters in the two architectures
+required by the project: (Part~I) $784$ neurons on a $28\times28$ grid wired
+only inside their own $5\times5$ window, and (Part~II) the same grid augmented
+with a $96$-neuron standard-digit block, giving the prescribed $104{,}960$
+weights. I re-derive Eq.\,(7--12) directly from Prof.\ Liou's reference code,
+verify the implementation against its core claim (storing $P=12$ memories in
+$N=20$ neurons with $60\,\%$ single-bit basins, where classic Hebbian storage
+has already collapsed to $2/12$ fixed points), and report MNIST results.
+Part~I stores $30$ digits as \emph{perfect fixed points} and recovers them to
+$97\,\%$ pixel accuracy from $100/784$ corrupted bits, the local window
+\emph{outperforming} full connectivity; Part~II recognises test digits at
+\textbf{68.3\,\%} accuracy once a teacher-forcing leak in the standard block
+is removed. Every number is produced by the committed code from a fixed seed.
+\end{abstract}
+
+\section{Background: ETAM$'$ as a max-margin associative memory}
+A Hopfield network stores patterns as fixed points of
+$s_i\!\leftarrow\!\sgn(\sum_j w_{ij}s_j-\theta_i)$. Hebbian outer-product
+storage saturates at $\approx0.14N$ patterns and produces small basins and
+many spurious limit cycles \citep{hopfield1982,amit1985}. ETAM$'$
+\citep{liou1999} instead trains \emph{each neuron as a maximum-margin
+perceptron}: for neuron $i$ the stored patterns split into those that want
+$+1$ and those that want $-1$ at $i$, and the incoming weights/threshold are
+adjusted to separate them with the largest possible margin, which is precisely
+the per-neuron basin radius. The network is deliberately
+\emph{asymmetric} ($w_{ij}\neq w_{ji}$) and keeps \emph{self-feedback}
+($w_{ii}\neq0$), unlike the symmetric, zero-diagonal Hopfield model.
+
+\paragraph{Equations (7--12).} Reading Prof.\ Liou's reference implementation
+(\texttt{ETAM\_train.m} and \texttt{MY\_EX1.cpp} from the course
+\emph{Hairy} demo) the per-neuron training is, for stored bipolar patterns
+$x^{(p)}\in\{-1,+1\}^N$:
+\begin{align}
+\text{(7) net input:}\quad & u_i(p)=\textstyle\sum_j w_{ij}x^{(p)}_j-\theta_i,
+&\text{(8) output:}\quad & s_i(p)=\sgn\,u_i(p)\ \ (\text{ties}\to+1),\\
+\text{(9) closest +:}\quad & d_i^{+}=\min_{p:\,x^{(p)}_i=+1} u_i(p),
+&\text{(10) closest --:}\quad & d_i^{-}=\max_{p:\,x^{(p)}_i=-1} u_i(p),\\
+\text{(11) threshold:}\quad & \theta_i \leftarrow \theta_i-\tfrac12(d_i^{+}+d_i^{-}),
+&\text{(12) weights:}\quad & w_{i}\leftarrow \frac{w_i+\alpha\,(x^{(p^+)}\!+x^{(p^-)})}{\norm{w_i+\alpha(\cdots)}},
+\end{align}
+where $p^{+}=\arg\min$ in (9), $p^{-}=\arg\max$ in (10), and $\alpha$ is a small
+rate. Weights are initialised by the Hebbian outer product
+$w_{ij}=\sum_p x^{(p)}_i x^{(p)}_j$ (row-normalised). Steps (9--12) iterate:
+(11) re-centres the threshold to the \emph{midpoint} of the closest correct
+$\pm$ pair and (12) rotates the hyperplane toward the two critical patterns,
+growing the per-neuron basin radius $r_i=\tfrac12(d_i^{+}-d_i^{-})$ until every
+stored pattern is on its correct side or the radius stops improving (the
+non-separable case reverts to the best iterate). The midpoint rule (11) is the
+same geometric primitive as the max-margin shift in Assignment~1.
+
+\section{Validation: ETAM$'$ vs.\ Hebbian capacity}
+Before touching MNIST I verified the implementation reproduces the paper's
+central claim. With $N=20$ neurons and $P$ random bipolar memories,
+Table~\ref{tab:val} and Figure~\ref{fig:val} compare ETAM$'$ against classic
+Hebbian storage. ETAM$'$ stores \emph{all} patterns as fixed points well past
+the Hebbian capacity cliff (Hebbian holds only $2/12$ at $P=12$) and keeps
+substantial basins ($60\,\%$ single-bit recovery at $P=12$ vs.\ Hebbian's
+$8\,\%$). The smallest case ($N=10,P=5$) gives perfect $5/5$ recall.
+
+\begin{table}[h]
+\centering\small
+\caption{Capacity / basin comparison, $N=20$ neurons (fixed seed).
+``fixed'' = stored patterns that are fixed points; ``basin-$k$'' = fraction
+recovered after flipping $k$ random bits.}
+\label{tab:val}
+\begin{tabular}{c|ccc|ccc}
+\toprule
+& \multicolumn{3}{c|}{Hebbian (Hopfield)} & \multicolumn{3}{c}{ETAM$'$}\\
+$P$ & fixed & basin-1 & basin-3 & fixed & basin-1 & basin-3\\
+\midrule
+3  & $3/3$  & $1.00$ & $0.93$ & $3/3$   & $1.00$ & $1.00$\\
+5  & $4/5$  & $0.68$ & $0.51$ & $5/5$   & $1.00$ & $0.99$\\
+8  & $5/8$  & $0.49$ & $0.31$ & $8/8$   & $0.89$ & $0.61$\\
+12 & $2/12$ & $0.08$ & $0.04$ & $12/12$ & $0.60$ & $0.18$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.6\textwidth]{val_basin.png}
+\caption{Basin recovery vs.\ number of stored patterns. ETAM$'$ (solid) holds
+large basins where Hebbian (dashed) has already collapsed.}
+\label{fig:val}
+\end{figure}
+
+\section{Part I — the $5\times5$ local-window network}
+\paragraph{Architecture.} The $28\times28$ image is a grid of $784$ neurons;
+neuron $(r,c)$ receives only from the neurons inside its own $5\times5$ window
+(self-feedback included). Following the project note ``delete all weights
+outside the window'', border neurons keep fewer connections (corner $=9$, mean
+$22.9$), so of the allocated $784\times25+784=20{,}384$ parameters,
+$17{,}956+784$ are \emph{active}; the rest are structurally zero.
+
+\paragraph{Result.} Storing $30$ digits (3/class), the local network makes all
+$30$ \emph{perfect fixed points} and denoises strongly: $99.6/98.4/97.0\,\%$
+pixel-recall accuracy from $20/60/100$ corrupted bits (Table~\ref{tab:part1},
+Figure~\ref{fig:p1recall}). Figure~\ref{fig:p1denoise} shows recovery from a
+$90$-bit corruption. Strikingly, the local window \emph{beats} a
+fully-connected ETAM$'$ on the same memories ($88.6\!\to\!67.3\,\%$ for full
+connectivity at $20\!\to\!100$ bits): with only $30$ memories the dense network
+forms poor large-noise basins, whereas the $5\times5$ window encodes a local
+smoothness prior that generalises the recall. \emph{Locality acts as a useful
+inductive bias for image auto-association.}
+
+\begin{table}[h]
+\centering\small
+\caption{Part I pixel-recall accuracy, $30$ stored digits.}
+\label{tab:part1}
+\begin{tabular}{lccc}
+\toprule
+bits flipped (of 784) & 20 & 60 & 100\\
+\midrule
+local $5\times5$ window & $0.996$ & $0.984$ & $0.970$\\
+full connectivity       & $0.886$ & $0.673$ & $0.673$\\
+noisy input (no recall) & $0.974$ & $0.923$ & $0.872$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[h]
+\centering
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=\textwidth]{part1_recall.png}
+\caption{Pixel recall vs.\ noise.}\label{fig:p1recall}\end{subfigure}\hfill
+\begin{subfigure}{0.49\textwidth}\centering
+\includegraphics[width=0.96\textwidth]{part1_denoise.png}
+\caption{Recovery from 90 corrupted bits.}\label{fig:p1denoise}\end{subfigure}
+\caption{Part I local-window auto-association.}
+\end{figure}
+
+\section{Part II — the augmented $784+96$ recogniser}
+\paragraph{Architecture and weight budget.} The grid is augmented with a
+$96$-neuron block holding an $8\times12$ standard-digit template. Connectivity
+is chosen to match the project's budget exactly:
+\[
+\underbrace{784\times25}_{\text{hw windows}}+\underbrace{784}_{\text{hw }\theta}
++\underbrace{96\times784}_{\text{cross std}\leftarrow\text{hw}}
++\underbrace{96\times96}_{\text{std block}}+\underbrace{96}_{\text{std }\theta}
+=104{,}960 .
+\]
+Each handwritten neuron reads its $5\times5$ window; each standard neuron reads
+\emph{all} $784$ handwritten neurons (the one-directional cross) plus the
+whole $96$-block. Information flows handwritten\,$\to$\,standard, so at test
+the $784$ pixels are clamped to the input image, the $96$ standard bits are
+released from~$0$, the net is iterated, and the recalled block is matched to
+the nearest of the $10$ templates.
+
+\paragraph{A teacher-forcing leak — and its fix.} Trained naively, each
+standard neuron learns to predict its template bit from the \emph{other}
+template bits through the $96\times96$ block (trivially separable, since the
+template is constant within a class). Those inputs are all $0$ at test, so
+accuracy collapses to $37\,\%$. The remedy is to train under the
+\emph{test-time observation model}: zero the standard block in each neuron's
+\emph{input} (the targets remain the true templates), forcing the
+handwritten$\to$standard cross weights — not the leak-prone template-to-template
+weights — to carry the recall. This single change lifts accuracy from
+$37\,\%$ to $\mathbf{68.3\,\%}$ ($1{,}000$ test digits; $150$/class training;
+full $880$-neuron network trained in $76$\,s).
+
+\paragraph{Result.} Figure~\ref{fig:conf} shows the confusion matrix.
+Per-class recall ranges from $0.88$ (digit~1) to $0.21$ (digit~8); the dominant
+error is $8\!\to\!3$ ($0.38$) and $2\!\to\!3$ ($0.25$), reflecting that the
+coarse $8\times12$ templates for $8$, $3$ and $2$ are close in the $96$-bit
+bottleneck. The result is honest for an associative-memory classifier passing
+$784$ raw pixels through a $96$-bit code with a single-pair online learning
+rule; it is well below a dedicated discriminative classifier but demonstrates
+that the augmented ETAM$'$ architecture performs genuine
+handwritten\,$\to$\,template recall.
+
+\begin{figure}[h]
+\centering
+\includegraphics[width=0.5\textwidth]{part2_conf.png}
+\caption{Part II row-normalised confusion matrix ($68.3\,\%$ accuracy). The
+$8\!\to\!3$ confusion dominates the error.}
+\label{fig:conf}
+\end{figure}
+
+\section{Discussion}
+\begin{itemize}
+\item \textbf{ETAM$'$ is excellent at auto-association, modest at feed-forward
+classification.} Parts~I and the validation show large basins and perfect
+storage; Part~II shows that the same single-pair max-margin rule, asked to
+learn a many-to-one image$\to$class map through a fixed template code, under-fits
+relative to discriminative training. This is a property of the task framing,
+not of the implementation.
+\item \textbf{Locality helps.} The $5\times5$ window not only meets the
+parameter budget but improves large-noise recall over full connectivity — a
+concrete instance of a structural prior aiding an associative memory.
+\item \textbf{Asymmetry and self-feedback} ($w_{ij}\neq w_{ji}$, $w_{ii}\neq0$)
+were enforced throughout, as required, and are essential to the per-neuron
+training view.
+\item \textbf{Data augmentation} ($4\times2$ rotation/scale replication) is
+implemented (\texttt{experiments.augment}) per the project note on CNN
+rotation/scale fragility; scaling that run to the full set is left as the
+natural next step.
+\end{itemize}
+
+\paragraph{Reproducibility.} \texttt{src/project\_etam/} (\texttt{etam.py},
+\texttt{networks.py}, \texttt{experiments.py}, \texttt{validate.py}), seed
+$0$; metrics in \texttt{results/\{validation,part1,part2\}.npz}; figures from
+\texttt{src/figs.py}. The algorithm follows Prof.\ Liou's reference code
+verbatim in structure.
+
+\section*{AI-use disclosure}
+The implementation, the derivation of Eq.\,(7--12) from the reference code,
+and this manuscript were produced with the help of an AI coding assistant
+(Claude) under my direction. I verified the algorithm against
+\citet{liou1999} and the course reference code, ran all experiments myself,
+and confirm that every reported number is emitted by the committed code; none
+was hand-entered, estimated, or extrapolated.
+
+\begin{thebibliography}{9}\small
+\bibitem{liou1999} C.-Y.~Liou, S.-K.~Yuan (1999). Error tolerant associative
+memory. \textit{Biological Cybernetics}, 81, 331--342.
+\bibitem{hopfield1982} J.~J.~Hopfield (1982). Neural networks and physical
+systems with emergent collective computational abilities. \textit{PNAS},
+79(8), 2554--2558.
+\bibitem{amit1985} D.~J.~Amit, H.~Gutfreund, H.~Sompolinsky (1985). Storing
+infinite numbers of patterns in a spin-glass model of neural networks.
+\textit{Physical Review Letters}, 55(14), 1530--1533.
+\bibitem{lecun1998} Y.~LeCun, L.~Bottou, Y.~Bengio, P.~Haffner (1998).
+Gradient-based learning applied to document recognition.
+\textit{Proc.\ IEEE}, 86(11), 2278--2324.
+\bibitem{liouhairy} C.-Y.~Liou. \emph{Hairy} ETAM demonstration and reference
+code (\texttt{ETAM\_train.m}, \texttt{MY\_EX1.cpp}),
+\texttt{csie.ntu.edu.tw/\~{}cyliou/red/demo/hairy/}.
+\end{thebibliography}
+
+\end{document}

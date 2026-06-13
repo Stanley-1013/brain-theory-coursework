@@ -1,0 +1,202 @@
+\documentclass[11pt,a4paper]{article}
+\usepackage[margin=1.5cm]{geometry}
+\linespread{1.02}
+\emergencystretch=3em
+\usepackage{enumitem}
+\usepackage{amsmath}
+\usepackage{amssymb}
+\usepackage{parskip}
+\usepackage{titlesec}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usepackage{wrapfig}
+\usetikzlibrary{positioning,arrows.meta,calc}
+
+\setlist[itemize]{leftmargin=1.4em,itemsep=0pt,topsep=1pt,parsep=0pt}
+\titlespacing{\section}{0pt}{10pt}{5pt}
+\titleformat{\section}{\large\bfseries}{\thesection.}{0.5em}{}
+\pagestyle{empty}
+
+\newcommand{\done}{\textcolor{black!70}{[x]}}
+\newcommand{\wip}{\textcolor{black!70}{[/]}}
+\newcommand{\todo}{\textcolor{black!70}{[ ]}}
+
+% ---- figures as standalone macros so wrapfig placement is clean ----
+\newcommand{\HwOneFigure}{%
+\begin{tikzpicture}[scale=1.18,every node/.style={font=\scriptsize}]
+  \draw[gray!30] (-0.2,-0.2) rectangle (5.0,3.7);
+
+  % other-class points
+  \foreach \x/\y in {0.3/0.5, 0.6/1.3, 0.9/0.3, 1.2/2.1, 1.5/1.0, 1.8/2.7, 2.0/0.8, 2.3/1.7} {
+    \draw (\x,\y) circle (0.08);
+  }
+  % the 2 nearest cross-class points that define H (D=2 needs 2 points)
+  \foreach \x/\y in {1.8/1.2, 2.6/2.8} {
+    \fill (\x,\y) circle (0.09);
+  }
+
+  % same-class points
+  \foreach \x/\y in {3.2/1.4, 3.5/2.0, 3.9/1.1, 4.5/1.8, 3.7/2.8} {
+    \node at (\x,\y) {\textbf{+}};
+  }
+  \node[red] at (4.2,2.4) {\textbf{+}};
+  \node[red,anchor=west] at (4.3,2.45) {$p_n$};
+  \node[blue] at (3.0,2.3) {\textbf{+}};
+  \node[blue,anchor=east] at (2.95,2.3) {$p_u$};
+
+  % H (y = 2x - 2.4, through the 2 filled dots)
+  \draw[thick] (1.5,0.6) -- (2.9,3.4) node[anchor=south east] {$H$};
+  % H' shifted halfway toward p_u (y = 2x - 3.05)
+  \draw[thick,dashed,blue!70!black] (1.83,0.6) -- (3.23,3.4)
+    node[anchor=south west] {$H'$};
+  % normal from p_u perpendicular to H'
+  \draw[->,>=Stealth,blue!70!black] (3.0,2.3) -- (2.74,2.43);
+
+  % legend
+  \node[anchor=west] at (0.1,3.35) {$\circ$ other class};
+  \node[anchor=west] at (0.1,3.05) {$\bullet$ $\{p_{n1}\}$};
+  \node[anchor=west] at (0.1,2.75) {$+$ class $C_j$};
+\end{tikzpicture}%
+}
+
+\newcommand{\ProjFigure}{%
+\begin{tikzpicture}[scale=1.18,every node/.style={font=\scriptsize}]
+  % 28x28 as 7x7 with a 5x5 window highlighted
+  \def\s{0.24}
+  \fill[orange!25] (1*\s,1*\s) rectangle (6*\s,6*\s);
+  \foreach \i in {0,...,6}{
+    \foreach \j in {0,...,6}{
+      \draw[gray!50] (\i*\s,\j*\s) rectangle (\i*\s+\s,\j*\s+\s);
+    }
+  }
+  \fill[red] (3.5*\s-0.05,3.5*\s-0.05) rectangle (3.5*\s+0.05,3.5*\s+0.05);
+  \node[anchor=north,align=center] at (3.5*\s,-0.05)
+    {\scriptsize $28{\times}28$ grid\\ $5{\times}5$ window};
+
+  % 8x12 standard block
+  \def\t{0.14}
+  \def\ox{2.8}
+  \def\oy{0.1}
+  \foreach \i in {0,...,7}{
+    \foreach \j in {0,...,11}{
+      \draw[gray!55] (\ox+\i*\t,\oy+\j*\t) rectangle
+                     (\ox+\i*\t+\t,\oy+\j*\t+\t);
+    }
+  }
+  % glyph hint (a simple "3")
+  \foreach \i/\j in {2/10,3/10,4/10,5/10,6/9,6/8,5/7,4/7,6/6,6/5,5/4,4/4,3/4,2/4}{
+    \fill[black!75] (\ox+\i*\t,\oy+\j*\t) rectangle
+                    (\ox+\i*\t+\t,\oy+\j*\t+\t);
+  }
+  \node[anchor=north,align=center] at (\ox+4*\t,-0.05)
+    {\scriptsize standard\\ $8{\times}12{=}96$};
+
+  % cross arrows
+  \draw[->,>=Stealth,blue!70!black]
+    (6*\s+0.02,3.8*\s) to[bend left=12] (\ox-0.02,1.0);
+  \draw[->,>=Stealth,blue!70!black]
+    (\ox-0.02,0.7) to[bend left=12] (6*\s+0.02,3.0*\s);
+  \node[blue!70!black,align=center]
+    at ($(6*\s,4.2*\s)!0.5!(\ox,1.2)$) {\scriptsize $784{\times}96$\\ cross};
+\end{tikzpicture}%
+}
+
+\begin{document}
+
+\begin{center}
+{\Large\bfseries Brain Theory -- Progress Report}\\[2pt]
+{\normalsize Name: Li Chuan-Han \quad ID: b11611027 \quad Date: 2026-04-14}
+\end{center}
+
+\vspace{-6pt}
+
+\section{Homework 1 -- Uni-perceptron (augmented bi-perceptron)}
+
+\begin{wrapfigure}[12]{r}{0.46\textwidth}
+  \vspace{-10pt}
+  \centering
+  \HwOneFigure
+  \vspace{-4pt}
+  {\scriptsize Fig.~1: Step 1--3 in 2D. $H$ is fit through the
+  nearest cross-class points; $H'$ is shifted halfway toward~$p_u$.}
+  \vspace{-8pt}
+\end{wrapfigure}
+
+\textbf{Goal.} Cover every sample of class $C_j$ with the \emph{minimum}
+number of shifted hyperplanes; each is \emph{intended} to fire $+$ only on
+$C_j$. Symbols: $p_n$ = anchor $\in C_j$; $\{p_{n1}\}$ = its 784 nearest
+cross-class points; $\{p_{n2}\}$ = same-class points on the $+$ side;
+$p_u$ = closest in $\{p_{n2}\}$ to $H$.
+
+\textbf{Four steps I am implementing.}
+\begin{itemize}
+  \item[\textbf{1.}] For each $p_n$, find $\{p_{n1}\}$; fit $H$ through them
+  by SVD null-space; flip sign so $p_n$ is on the $+$ side.
+  \item[\textbf{2.}] Collect $\{p_{n2}\}$ on the $+$ side; record its size.
+  \item[\textbf{3.}] Shift $H$ to the midpoint along the normal toward $p_u$.
+  \item[\textbf{4.}] Greedy cover per $C_j$: take the $p_n$ with the largest
+  $|\{p_{n2}\}|$, keep its shifted $H$ as one perceptron, delete that
+  $\{p_{n2}\}$, repeat until $C_j$ is empty.
+\end{itemize}
+
+\textbf{Progress.}
+\done{} MNIST loader verified (60000/10000, 784-D, per-class $5421$--$6742$,
+matches the published histogram);
+\done{} 3k stratified subset ($300$/class), per-anchor $784$-NN with
+cross-class mask runs in $\mathbf{0.33\,s}$ total and hits
+$\mathbf{100.0\%}$ cross-class purity (all $3000 \times 784$ neighbours are
+truly cross-class);
+\done{} one SVD null-space solve on a class-0 anchor ($\|A\hat{w}\|_2 \approx
+2{\cdot}10^{-14}$), \emph{but} margin came out $\approx 0$ -- see bottleneck;
+\todo{} shift + greedy cover loop.
+
+\textbf{Bottleneck (found today).} Naive SVD null-space is degenerate on raw
+MNIST: numerical rank of the 3k subset is $617/784$ ($67$ pixels are always
+zero, the rest of the deficit is co-linearity), so the returned $w$ lives in
+the dead-pixel subspace and the anchor sits on $H$ by accident. Fix: fit the
+hyperplane on the active subspace (drop dead columns + PCA to rank
+$\approx 600$), then lift $w$ back.
+
+\section{Project -- ETAM$'$ (Chapter 6, Eq.~7--12)}
+
+\begin{wrapfigure}[11]{r}{0.46\textwidth}
+  \vspace{-10pt}
+  \centering
+  \ProjFigure
+  \vspace{-4pt}
+  {\scriptsize Fig.~2: Layer layout. Local $5{\times}5$ window on the
+  handwritten grid, fully connected $8{\times}12$ standard-digit block,
+  cross weights both ways ($w_{ij}\neq w_{ji}$).}
+  \vspace{-8pt}
+\end{wrapfigure}
+
+\textbf{Setup.} MNIST split 55000/5000. One recurrent layer, two regions: a
+$28{\times}28{=}784$ handwritten grid where each neuron only connects inside
+its own $5{\times}5$ window, plus a $8{\times}12{=}96$ standard-digit block,
+fully connected inside itself and cross-connected to all 784 handwritten
+neurons. \textbf{Weight budget:}
+$784{\times}25 + 784 + 784{\times}96 + 96{\times}96 + 96 = 104{,}960$
+(asymmetric: $w_{ij}\neq w_{ji}$, and $w_{ii}\neq 0$).
+
+\textbf{Training / testing.} Apply ETAM$'$ Eq.~(7--12) so every (handwritten,
+standard) pair is a stable fixed point. At test time the 96 bits are clamped
+to $0$, the net is iterated to convergence, then the block is matched
+against the 10 templates.
+
+\textbf{Progress.}
+\done{} MNIST loader reused (bipolar $\{-1,+1\}$, threshold 128);
+\done{} 10 standard $8{\times}12$ bitmaps rendered and visually checked (ink
+counts $31$--$52$ per digit; will swap in the exact Ch.~6 ones);
+\wip{} re-reading Eq.~(7--12) against the \emph{Hairy} demo;
+\todo{} local-window weight tensor $(784,25)$ with edge-zero mask, training
+loop on 55k, recall on 5k, optional $4{\times}2$ rotation/scale augmentation.
+
+\textbf{Bottleneck.} Reproducing Eq.~(7--12) exactly -- nailing down the
+update order and stopping criterion against the \emph{Hairy} demo.
+
+\textbf{Next week.} (HW1) run steps 3--4 on a 3k subset and report the number
+of perceptrons found for class~0, then extend to all 10 classes and full 60k.
+(Project) bring up Part~I and verify one stable fixed point on a single
+training digit before wiring in the 96-neuron block.
+
+\end{document}
